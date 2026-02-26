@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Privacy Policy — NB Builder</title>
+    <link rel="stylesheet" href="fonts.css">
+    <style>
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+            background: #0a0a0a;
+            color: #d4d4d4;
+            max-width: 780px;
+            margin: 0 auto;
+            padding: 56px 32px;
+            line-height: 1.7;
+            font-size: 14px;
+        }
+
+        .logo-row {
+            display: flex;
+            align-items: center;
+            gap: 14px;
+            margin-bottom: 40px;
+        }
+
+        .logo {
+            width: 44px;
+            height: 44px;
+            background: #2563eb;
+            border-radius: 11px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 22px;
+        }
+
+        h1 {
+            font-size: 26px;
+            font-weight: 900;
+            color: #f5f5f5;
+            margin-bottom: 4px;
+        }
+
+        .meta {
+            font-size: 11px;
+            color: #525252;
+            text-transform: uppercase;
+            letter-spacing: 0.08em;
+        }
+
+        h2 {
+            font-size: 13px;
+            font-weight: 800;
+            text-transform: uppercase;
+            letter-spacing: 0.1em;
+            color: #60a5fa;
+            margin: 32px 0 10px;
+        }
+
+        p {
+            margin-bottom: 12px;
+            color: #a3a3a3;
+        }
+
+        ul {
+            padding-left: 20px;
+            margin-bottom: 12px;
+            color: #a3a3a3;
+        }
+
+        li {
+            margin-bottom: 6px;
+        }
+
+        strong {
+            color: #d4d4d4;
+            font-weight: 600;
+        }
+
+        .callout {
+            background: #0f172a;
+            border: 1px solid #1e3a5f;
+            border-radius: 10px;
+            padding: 14px 18px;
+            margin: 20px 0;
+            font-size: 13px;
+            color: #60a5fa;
+            line-height: 1.6;
+        }
+
+        hr {
+            border: none;
+            border-top: 1px solid #1f1f1f;
+            margin: 32px 0;
+        }
+
+        a {
+            color: #3b82f6;
+            text-decoration: none;
+        }
+
+        a:hover {
+            text-decoration: underline;
+        }
+
+        .contact {
+            background: #111;
+            border: 1px solid #222;
+            border-radius: 10px;
+            padding: 18px 20px;
+            margin-top: 32px;
+        }
+
+        .contact p {
+            margin: 0;
+            color: #737373;
+            font-size: 13px;
+        }
+    </style>
+</head>
+
+<body>
+
+    <div class="logo-row">
+        <div class="logo">🔗</div>
+        <div>
+            <h1>Privacy Policy</h1>
+            <p class="meta">NB Builder &nbsp;·&nbsp; Effective: February 2026</p>
+        </div>
+    </div>
+
+    <div class="callout">
+        <strong>Short version:</strong> This extension does not collect, store, or transmit any personal data to the
+        developer or any third party. All processing happens locally in your browser.
+    </div>
+
+    <h2>1. Overview</h2>
+    <p>
+        NB Builder is a Chrome extension that lets you send page URLs and selected text to your
+        Google NotebookLM notebooks via right-click context menus. It operates entirely within your browser and
+        communicates only with <strong>notebooklm.google.com</strong> — which is Google's own service that you have
+        already chosen to use.
+    </p>
+
+    <h2>2. Data the Extension Accesses</h2>
+    <ul>
+        <li><strong>Page URL</strong> of the tab you right-click on — to send it to NotebookLM as a source.</li>
+        <li><strong>Selected text</strong> — if you use "Send Selected Text", the highlighted content is sent to
+            NotebookLM as a "Copied Text" source.</li>
+        <li><strong>Page links</strong> — when you open the Extract Links overlay, the content script reads all
+            <code>&lt;a href&gt;</code> links on the current page. This data never leaves your browser except as
+            NotebookLM sources you explicitly choose to add.
+        </li>
+        <li><strong>Page content</strong> — when you use "Send as Content" mode for auth-protected pages, the extension
+            fetches the page using your browser session cookies and sends the plain text to NotebookLM. This data goes
+            only to NotebookLM, not to the developer.</li>
+        <li><strong>Your NotebookLM notebook list</strong> — fetched from notebooklm.google.com and cached locally in
+            <code>chrome.storage.local</code> on your device only.
+        </li>
+        <li><strong>Your configured notebook preference</strong> — stored in <code>chrome.storage.sync</code> on your
+            Google account (Chrome sync), shared across your Chrome devices.</li>
+    </ul>
+
+    <h2>3. Data the Extension Does NOT Collect</h2>
+    <ul>
+        <li>No analytics or usage statistics</li>
+        <li>No crash reports or error logs sent to any server</li>
+        <li>No personally identifiable information (PII)</li>
+        <li>No browsing history</li>
+        <li>No data is ever sent to the extension developer</li>
+    </ul>
+
+    <h2>4. How the Extension Works (Technical)</h2>
+    <p>
+        When you trigger a send action, the extension opens a hidden Chrome tab on
+        <strong>notebooklm.google.com</strong> using your existing Google sign-in session. A script is injected into
+        that tab to navigate the NotebookLM UI and submit your content as a source. The tab is then closed
+        automatically. Your Google session cookies are used by Chrome natively — the extension does not read, copy, or
+        store them.
+    </p>
+
+    <h2>5. Third-Party Services</h2>
+    <p>
+        The extension interacts exclusively with <strong>notebooklm.google.com</strong>, which is operated by Google
+        LLC. By using NotebookLM, you are subject to <a href="https://policies.google.com/privacy"
+            target="_blank">Google's Privacy Policy</a>. The extension developer has no control over Google's data
+        practices.
+    </p>
+    <p>
+        Fonts are bundled locally within the extension package and do not require any external CDN request.
+    </p>
+
+    <h2>6. Permissions Explained</h2>
+    <ul>
+        <li><strong>contextMenus</strong> — Adds right-click menu items. Required for core functionality.</li>
+        <li><strong>storage</strong> — Saves your notebook preference and cached notebook list locally. No data is sent
+            externally.</li>
+        <li><strong>activeTab</strong> — Reads the URL of the tab you right-click on. Only activated on explicit user
+            action.</li>
+        <li><strong>scripting</strong> — Injects UI automation scripts into background NotebookLM tabs
+            (notebooklm.google.com only) to add sources.</li>
+        <li><strong>tabs</strong> — Opens and closes background tabs on notebooklm.google.com to submit content
+            silently.</li>
+        <li><strong>notifications</strong> — Shows a success or failure toast after each upload completes.</li>
+    </ul>
+
+    <h2>7. Children's Privacy</h2>
+    <p>This extension is not directed at children under 13 and does not knowingly collect information from children.</p>
+
+    <h2>8. Changes to This Policy</h2>
+    <p>If this policy is updated, the new version will be distributed with the extension update and will reflect a new
+        effective date.</p>
+
+    <hr>
+
+    <div class="contact">
+        <p>
+            <strong>Contact:</strong> For questions about this privacy policy, please open an issue on the project
+            repository or contact the developer via the Chrome Web Store listing.
+        </p>
+    </div>
+
+</body>
+
+</html>

@@ -1,0 +1,52 @@
+{
+    "manifest_version": 3,
+    "name": "NB Builder",
+    "short_name": "NB Builder",
+    "version": "2.0.1",
+    "description": "Send the current page or selected text to your NotebookLM notebook. No local server required — runs entirely within Chrome.",
+    "permissions": [
+        "contextMenus",
+        "storage",
+        "activeTab",
+        "scripting",
+        "tabs",
+        "notifications",
+        "windows",
+        "debugger"
+    ],
+    "host_permissions": [
+        "https://notebooklm.google.com/*"
+    ],
+    "content_scripts": [
+        {
+            "matches": [
+                "http://*/*",
+                "https://*/*"
+            ],
+            "js": [
+                "link_extractor.js"
+            ],
+            "run_at": "document_idle"
+        }
+    ],
+    "content_security_policy": {
+        "extension_pages": "script-src 'self'; object-src 'self'; connect-src https://notebooklm.google.com https://fonts.googleapis.com https://fonts.gstatic.com"
+    },
+    "background": {
+        "service_worker": "background.js",
+        "type": "module"
+    },
+    "options_ui": {
+        "page": "options.html",
+        "open_in_tab": true
+    },
+    "action": {
+        "default_title": "NB Builder",
+        "default_popup": "popup.html"
+    },
+    "icons": {
+        "16": "icons/icon16.png",
+        "48": "icons/icon48.png",
+        "128": "icons/icon128.png"
+    }
+}

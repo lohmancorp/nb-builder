@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>NotebookLM – Builder</title>
+  <link rel="stylesheet" href="fonts.css">
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: 'Inter', sans-serif;
+      background: #0a0a0a;
+      color: #e5e5e5;
+      width: 292px;
+      padding: 18px;
+    }
+
+    .header {
+      display: flex;
+      align-items: center;
+      gap: 11px;
+      margin-bottom: 14px;
+      padding-bottom: 14px;
+      border-bottom: 1px solid #1f1f1f;
+    }
+
+    .logo {
+      width: 36px;
+      height: 36px;
+      background: #2563eb;
+      border-radius: 9px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 18px;
+      flex-shrink: 0;
+      box-shadow: 0 0 12px rgba(37, 99, 235, .45);
+    }
+
+    h1 {
+      font-size: 13px;
+      font-weight: 700;
+      color: #f5f5f5;
+      letter-spacing: -0.01em;
+    }
+
+    .sub {
+      font-size: 9px;
+      color: #525252;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      font-weight: 700;
+      margin-top: 2px;
+    }
+
+    .status-card {
+      background: #111;
+      border: 1px solid #222;
+      border-radius: 10px;
+      padding: 10px 12px;
+      margin-bottom: 10px;
+    }
+
+    .status-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 4px;
+    }
+
+    .status-row:last-child {
+      margin-bottom: 0;
+    }
+
+    .lbl {
+      font-size: 9px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: #525252;
+    }
+
+    .val {
+      font-size: 11px;
+      font-weight: 700;
+    }
+
+    .val.ok {
+      color: #22c55e;
+    }
+
+    .val.err {
+      color: #ef4444;
+    }
+
+    .val.busy {
+      color: #f59e0b;
+    }
+
+    .val.muted {
+      color: #525252;
+    }
+
+    .nb-info {
+      font-size: 10px;
+      color: #555;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 190px;
+      text-align: right;
+    }
+
+    .progress-wrap {
+      height: 3px;
+      background: #1f1f1f;
+      border-radius: 2px;
+      margin-top: 8px;
+      overflow: hidden;
+      display: none;
+    }
+
+    .progress-bar {
+      height: 100%;
+      background: #2563eb;
+      border-radius: 2px;
+      transition: width 0.4s ease;
+    }
+
+    .btn {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      width: 100%;
+      background: #161616;
+      border: 1px solid #2a2a2a;
+      border-radius: 10px;
+      padding: 9px 13px;
+      color: #a3a3a3;
+      font-family: 'Inter', sans-serif;
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.07em;
+      cursor: pointer;
+      transition: background 0.15s, color 0.15s, border-color 0.15s;
+      margin-bottom: 7px;
+    }
+
+    .btn:hover {
+      background: #2563eb;
+      border-color: #2563eb;
+      color: #fff;
+    }
+
+    .btn .icon {
+      font-size: 14px;
+    }
+
+    .btn:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+
+    .btn:disabled:hover {
+      background: #161616;
+      border-color: #2a2a2a;
+      color: #a3a3a3;
+    }
+
+    .footer {
+      margin-top: 10px;
+      padding-top: 10px;
+      border-top: 1px solid #1a1a1a;
+      font-size: 9px;
+      color: #383838;
+      text-align: center;
+    }
+
+    .footer a {
+      color: #444;
+      text-decoration: none;
+    }
+
+    .footer a:hover {
+      color: #a3a3a3;
+    }
+  </style>
+</head>
+
+<body>
+  <div class="header">
+    <div class="logo">🔗</div>
+    <div>
+      <h1>NotebookLM – Builder</h1>
+      <p class="sub">Right-click to send content</p>
+    </div>
+  </div>
+
+  <div class="status-card">
+    <div class="status-row">
+      <span class="lbl">Status</span>
+      <span class="val muted" id="status-val">—</span>
+    </div>
+    <div class="status-row" id="nb-row">
+      <span class="lbl">Notebook</span>
+      <span class="nb-info muted" id="nb-val">Not configured</span>
+    </div>
+    <div class="status-row" id="batch-row" style="display:none">
+      <span class="lbl">Batch</span>
+      <span class="val busy" id="batch-val">—</span>
+    </div>
+    <div class="status-row" id="msg-row" style="display:none">
+      <span class="lbl">Info</span>
+      <span class="nb-info muted" id="msg-val"></span>
+    </div>
+    <div class="progress-wrap" id="progress-wrap">
+      <div class="progress-bar" id="progress-bar" style="width:0%"></div>
+    </div>
+  </div>
+
+  <button class="btn" id="btn-notebooklm">
+    <span class="icon">📓</span> Open NotebookLM
+  </button>
+  <button class="btn" id="btn-refresh">
+    <span class="icon">🔄</span> Refresh Notebooks
+  </button>
+  <button class="btn" id="btn-settings">
+    <span class="icon">⚙</span> Settings
+  </button>
+
+  <p class="footer">
+    Right-click any page or text to send to NotebookLM.<br>
+    <a href="#" id="footer-settings">Configure target notebook →</a>
+  </p>
+
+  <script src="popup.js"></script>
+</body>
+
+</html>

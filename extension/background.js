@@ -621,6 +621,27 @@ async function renameNotebookViaDebugger(tabId, notebookName) {
 
 
 
+// ─── Auto-Refresh Helper ─────────────────────────────────────────────────────
+
+/**
+ * After a successful upload or notebook creation, wait a few seconds for
+ * NotebookLM to index the change, then refresh the cached notebook list
+ * and rebuild the context menu. Fire-and-forget — callers do not await this.
+ */
+function scheduleNotebookRefresh(delayMs = 4000) {
+    setTimeout(async () => {
+        try {
+            const notebooks = await fetchNotebooks();
+            await saveNotebooks(notebooks);
+            await refreshNotebookSubmenu();
+            console.log(`[NB Builder] Auto-refreshed notebook list (${notebooks.length} notebooks)`);
+        } catch (e) {
+            console.warn('[NB Builder] scheduleNotebookRefresh failed:', e.message);
+        }
+    }, delayMs);
+}
+
+// ─── High-Level Operation Orchestrators ──────────────────────────────────────
 
 /**
  * Add a single source (URL or text) to NotebookLM.
@@ -645,28 +666,25 @@ async function addSource(sourceType, content, title = '', newNotebookName = '') 
             }
         }
 
-        await updateStatus('uploading', `Sending ${sourceType} to NotebookLM…`);
+        await updateStatus('uploading', `Opening NotebookLM…`);
 
         if (createNew) {
-            // Step 1: open NotebookLM home (headless popup window)
             win = await openHiddenWindow(NOTEBOOKLM_URL);
             const landedUrl = await waitForTabLoad(win.tabId);
             if (landedUrl?.includes('accounts.google.com'))
                 throw new Error('Not signed in. Open NotebookLM and sign in first.');
-            await sleep(4000); // wait for Angular to fully render
+            await sleep(4000);
 
-            // Step 2: click New notebook (polls until button appears)
+            await updateStatus('uploading', `Creating notebook "${newNotebookName}"…`);
             const clicked = await execInTab(win.tabId, _clickNewNotebook);
             if (!clicked)
                 throw new Error('Could not find "New notebook" button — is NotebookLM loaded?');
 
-            // Step 3: wait for navigation to /notebook/{id}
             await waitForTabUrl(win.tabId, '/notebook/', 30000);
             await waitForTabLoad(win.tabId);
             await sleep(3000);
 
-            // Step 4: rename BEFORE adding sources (notebook title field is blank/pristine here)
-            // Use CDP debugger (isTrusted events) — identical to Playwright's .fill()
+            await updateStatus('uploading', `Setting notebook name…`);
             await renameNotebookViaDebugger(win.tabId, newNotebookName);
 
         } else {
@@ -675,33 +693,39 @@ async function addSource(sourceType, content, title = '', newNotebookName = '') 
             await sleep(3000);
         }
 
-        // Pass empty string so the injected function skips its own rename attempt
+        await updateStatus('uploading', `Adding ${sourceType === 'url' ? 'URL' : 'text'} source…`);
         const result = await execInTab(win.tabId, _nbAddSource, [sourceType, content, title, '']);
         if (!result?.ok) throw new Error(result?.error || 'Unknown upload error');
 
-        // Step 5: wait for NotebookLM's async auto-naming to settle, then rename again
         if (createNew && newNotebookName) {
+            await updateStatus('uploading', `Finalising notebook name…`);
             await sleep(5000);
             await renameNotebookViaDebugger(win.tabId, newNotebookName);
         }
 
+        // Capture the final notebook URL before the window is closed
+        const finalUrl = createNew
+            ? (await chrome.tabs.get(win.tabId).catch(() => null))?.url || ''
+            : notebookUrl;
+
         await updateStatus('done', `✅ ${sourceType === 'url' ? 'URL' : 'Text'} added to NotebookLM.`);
         chrome.notifications.create({
             type: 'basic', iconUrl: 'icons/icon48.png',
-            title: 'NotebookLM – Builder',
+            title: 'NB Builder',
             message: `✅ ${sourceType === 'url' ? 'Page URL' : 'Text'} added to notebook!`
         });
-        return true;
+        scheduleNotebookRefresh();
+        return { ok: true, notebookUrl: finalUrl, notebookName: createNew ? newNotebookName : '' };
 
     } catch (err) {
         console.error('[NB Builder] addSource failed:', err);
         await updateStatus('error', `❌ ${err.message}`);
         chrome.notifications.create({
             type: 'basic', iconUrl: 'icons/icon48.png',
-            title: 'NotebookLM – Builder',
+            title: 'NB Builder',
             message: `❌ ${err.message}`
         });
-        return false;
+        return { ok: false };
     } finally {
         if (win) await closeWindow(win.windowId);
     }
@@ -710,8 +734,7 @@ async function addSource(sourceType, content, title = '', newNotebookName = '') 
 async function batchAddUrls(urls, notebookUrl, newNotebookName = '') {
     let win;
     try {
-        await updateStatus('uploading', `Batch uploading ${urls.length} URLs…`,
-            { file_count: urls.length, uploaded: 0 });
+        await updateStatus('uploading', `Opening NotebookLM…`, { file_count: urls.length, uploaded: 0 });
         const createNew = !!newNotebookName;
 
         if (createNew) {
@@ -720,13 +743,13 @@ async function batchAddUrls(urls, notebookUrl, newNotebookName = '') {
             if (landedUrl?.includes('accounts.google.com'))
                 throw new Error('Not signed in. Open NotebookLM and sign in first.');
             await sleep(4000);
+            await updateStatus('uploading', `Creating notebook "${newNotebookName}"…`, { file_count: urls.length, uploaded: 0 });
             const clicked1 = await execInTab(win.tabId, _clickNewNotebook);
             if (!clicked1)
                 throw new Error('Could not find "New notebook" button — is NotebookLM loaded?');
             await waitForTabUrl(win.tabId, '/notebook/', 30000);
             await waitForTabLoad(win.tabId);
             await sleep(3000);
-            // Rename BEFORE adding sources (field is pristine — cleanest time to set the name)
             await renameNotebookViaDebugger(win.tabId, newNotebookName);
         } else {
             win = await openHiddenWindow(notebookUrl);
@@ -734,17 +757,24 @@ async function batchAddUrls(urls, notebookUrl, newNotebookName = '') {
             await sleep(3000);
         }
 
-        // Pass '' so the injected function skips its own internal rename
-        const result = await execInTab(win.tabId, _nbBatchAddUrls, [urls, '']);
+        // Process each URL individually so the popup counter updates per item
+        let added = 0;
+        for (let i = 0; i < urls.length; i++) {
+            await updateStatus('uploading', `Adding URL ${i + 1}/${urls.length}…`,
+                { file_count: urls.length, uploaded: i });
+            const r = await execInTab(win.tabId, _nbAddSource, ['url', urls[i], '', '']);
+            if (r?.ok) added++;
+        }
 
-        // Wait for NotebookLM's async auto-naming to settle, then rename again
         if (createNew && newNotebookName) {
+            await updateStatus('uploading', `Finalising notebook name…`, { file_count: urls.length, uploaded: added });
             await sleep(5000);
             await renameNotebookViaDebugger(win.tabId, newNotebookName);
         }
 
-        await updateStatus('done', `✅ Batch complete — ${result?.added ?? 0} of ${urls.length} URL(s) added.`,
-            { file_count: urls.length, uploaded: result?.added ?? 0 });
+        await updateStatus('done', `✅ Batch complete — ${added} of ${urls.length} URL(s) added.`,
+            { file_count: urls.length, uploaded: added });
+        scheduleNotebookRefresh();
         return true;
     } catch (err) {
         console.error('[NB Builder] batchAddUrls failed:', err);
@@ -758,8 +788,7 @@ async function batchAddUrls(urls, notebookUrl, newNotebookName = '') {
 async function batchAddTexts(items, notebookUrl, newNotebookName = '') {
     let win;
     try {
-        await updateStatus('uploading', `Batch uploading ${items.length} pages…`,
-            { file_count: items.length, uploaded: 0 });
+        await updateStatus('uploading', `Opening NotebookLM…`, { file_count: items.length, uploaded: 0 });
         const createNew = !!newNotebookName;
 
         if (createNew) {
@@ -768,13 +797,13 @@ async function batchAddTexts(items, notebookUrl, newNotebookName = '') {
             if (landedUrl?.includes('accounts.google.com'))
                 throw new Error('Not signed in. Open NotebookLM and sign in first.');
             await sleep(4000);
+            await updateStatus('uploading', `Creating notebook "${newNotebookName}"…`, { file_count: items.length, uploaded: 0 });
             const clicked2 = await execInTab(win.tabId, _clickNewNotebook);
             if (!clicked2)
                 throw new Error('Could not find "New notebook" button — is NotebookLM loaded?');
             await waitForTabUrl(win.tabId, '/notebook/', 30000);
             await waitForTabLoad(win.tabId);
             await sleep(3000);
-            // Rename BEFORE adding sources (field is pristine — cleanest time to set the name)
             await renameNotebookViaDebugger(win.tabId, newNotebookName);
         } else {
             win = await openHiddenWindow(notebookUrl);
@@ -782,17 +811,25 @@ async function batchAddTexts(items, notebookUrl, newNotebookName = '') {
             await sleep(3000);
         }
 
-        // Pass '' so the injected function skips its own internal rename
-        const result = await execInTab(win.tabId, _nbBatchAddTexts, [items, '']);
+        // Process each item individually so the popup counter updates per item
+        let added = 0;
+        for (let i = 0; i < items.length; i++) {
+            const label = (items[i].title || `item ${i + 1}`).substring(0, 40);
+            await updateStatus('uploading', `Adding ${i + 1}/${items.length}: ${label}…`,
+                { file_count: items.length, uploaded: i });
+            const r = await execInTab(win.tabId, _nbAddSource, ['text', items[i].text, items[i].title || '', '']);
+            if (r?.ok) added++;
+        }
 
-        // Wait for NotebookLM's async auto-naming to settle, then rename again
         if (createNew && newNotebookName) {
+            await updateStatus('uploading', `Finalising notebook name…`, { file_count: items.length, uploaded: added });
             await sleep(5000);
             await renameNotebookViaDebugger(win.tabId, newNotebookName);
         }
 
-        await updateStatus('done', `✅ Batch complete — ${result?.added ?? 0} of ${items.length} page(s) added.`,
-            { file_count: items.length, uploaded: result?.added ?? 0 });
+        await updateStatus('done', `✅ Batch complete — ${added} of ${items.length} page(s) added.`,
+            { file_count: items.length, uploaded: added });
+        scheduleNotebookRefresh();
         return true;
     } catch (err) {
         console.error('[NB Builder] batchAddTexts failed:', err);
@@ -976,13 +1013,24 @@ chrome.contextMenus.onClicked.addListener(async (info, tab) => {
         }
         if (!newName) return;
 
-        let ok = false;
+        let result;
         if (selText) {
             const body = tab?.url ? `Source: ${tab.url}\n\n${selText}` : selText;
-            ok = await addSource('text', body, tab?.title || 'Untitled', newName);
+            result = await addSource('text', body, tab?.title || 'Untitled', newName);
         } else if (pageUrl?.startsWith('http')) {
-            ok = await smartSendPage(tabId, { newNotebookName: newName });
+            result = await smartSendPage(tabId, { newNotebookName: newName });
         }
+        const ok = result?.ok ?? result ?? false;
+
+        // Save the newly-created notebook as the default so options.html auto-updates
+        if (ok && result?.notebookUrl) {
+            await chrome.storage.sync.set({
+                notebookMode: 'existing',
+                notebookUrl: result.notebookUrl,
+                notebookName: newName
+            });
+        }
+
         if (tabId) flashBadge(tabId, ok);
         return;
     }

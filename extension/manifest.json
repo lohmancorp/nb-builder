@@ -2,7 +2,7 @@
     "manifest_version": 3,
     "name": "NB Builder",
     "short_name": "NB Builder",
-    "version": "2.0.1",
+    "version": "1.0.1",
     "description": "Send the current page or selected text to your NotebookLM notebook. No local server required — runs entirely within Chrome.",
     "permissions": [
         "contextMenus",

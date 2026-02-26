@@ -29,7 +29,7 @@ async function pollStatus() {
         const msgVal = document.getElementById('msg-val');
         if (status.message) {
             msgRow.style.display = 'flex';
-            msgVal.textContent = status.message.substring(0, 60);
+            msgVal.textContent = status.message.substring(0, 80);
         } else {
             msgRow.style.display = 'none';
         }
@@ -101,5 +101,5 @@ document.getElementById('footer-settings').addEventListener('click', e => {
 // Start polling
 pollStatus();
 pollConfig();
-setInterval(pollStatus, 2000);
+setInterval(pollStatus, 1000);
 setInterval(pollConfig, 5000);

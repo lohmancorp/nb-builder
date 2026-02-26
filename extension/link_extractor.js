@@ -54,16 +54,39 @@ function esc(str) {
         .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
 
+function liveTextLength() {
+    // innerText on the LIVE document gives visible rendered text (no scripts/styles).
+    // Do NOT clone — innerText requires layout and returns '' on detached nodes.
+    return (document.body?.innerText || '').trim().length;
+}
+
+// Strip trailing slash and hash so canonical redirects (e.g. /news → /news/) don't
+// falsely trigger auth detection. Real auth redirects change the path or host.
+function normalizeUrl(url) {
+    return url.replace(/#.*$/, '').replace(/\/+$/, '').toLowerCase();
+}
+
 async function detectAuth() {
     try {
         const res = await fetch(location.href, {
-            credentials: 'omit', redirect: 'follow', signal: AbortSignal.timeout(4000)
+            credentials: 'omit', redirect: 'follow', signal: AbortSignal.timeout(6000)
         });
-        if (res.url !== location.href) return 'content';
+        // Definitive auth signal 1: server redirected to a different path/host (e.g. /login)
+        if (normalizeUrl(res.url) !== normalizeUrl(location.href)) return 'content';
+        // Definitive auth signal 2: explicit 401 / 403
         if (res.status === 401 || res.status === 403) return 'content';
+        // Definitive auth signal 3: login form present in raw HTML (basic auth pages)
+        const html = await res.text();
+        if (/type=["']password["']|<form[^>]*login|forgot.?password|sign.?in.{0,30}button/i.test(html))
+            return 'content';
         return 'url';
-    } catch { return 'content'; }
+    } catch {
+        // On timeout or network error, conservatively assume public (URL mode).
+        // The user can manually switch to Content if needed.
+        return 'url';
+    }
 }
+
 
 // ─── Overlay CSS ──────────────────────────────────────────────────────────────
 
@@ -241,6 +264,16 @@ function createOverlay(links, notebooks, initialMode) {
     if (selectEl.value === '__new__') { nameRow.style.display = 'flex'; updateCount(); }
     setMode(initialMode);
 
+    // Auto-detect whether the current page is behind a login and set mode accordingly.
+    // The user can still override manually at any time.
+    hintEl.innerHTML = '<em style="color:#555">Detecting page access mode…</em>';
+    detectAuth().then(detectedMode => {
+        setMode(detectedMode);
+    }).catch(() => {
+        setMode('content'); // default to content on any error
+    });
+
+
     document.getElementById('nb-search').addEventListener('input', e => renderItems(e.target.value));
     document.getElementById('nb-sel-all').addEventListener('click', () => {
         listEl.querySelectorAll('input[type=checkbox]').forEach(cb => {
@@ -300,7 +333,14 @@ function createOverlay(links, notebooks, initialMode) {
                         source_url: selectedLinks[i].url
                     });
                 } catch (e) {
-                    console.warn('[NB Builder] Could not fetch', selectedLinks[i].url, e.message);
+                    // Can't fetch (CORS, login wall, network error) — fall back to URL so
+                    // the item isn't lost. NotebookLM will fetch it directly.
+                    console.warn('[NB Builder] Content fetch failed, falling back to URL:', selectedLinks[i].url, e.message);
+                    items.push({
+                        title: selectedLinks[i].text || selectedLinks[i].url,
+                        text: `Source: ${selectedLinks[i].url}\n\n[Content could not be fetched — see URL above]`,
+                        source_url: selectedLinks[i].url
+                    });
                 }
             }
             if (items.length) {
@@ -396,18 +436,38 @@ chrome.runtime.onMessage.addListener(function (msg, _sender, sendResponse) {
         (async () => {
             const pageUrl = location.href;
             let isAuth = false;
-            try {
-                const res = await fetch(pageUrl, {
-                    credentials: 'omit', redirect: 'follow', signal: AbortSignal.timeout(4000)
-                });
-                if (res.url !== pageUrl || res.status === 401 || res.status === 403) isAuth = true;
-            } catch { isAuth = true; }
+
+            // Fast DOM check: if the current page already has a password field it's a login page
+            if (document.querySelector('input[type="password"]')) {
+                isAuth = true;
+            } else {
+                try {
+                    const res = await fetch(pageUrl, {
+                        credentials: 'omit', redirect: 'follow', signal: AbortSignal.timeout(4000)
+                    });
+                    if (normalizeUrl(res.url) !== normalizeUrl(pageUrl) || res.status === 401 || res.status === 403) {
+                        isAuth = true;
+                    } else {
+                        // SPA heuristic: if the live DOM has vastly more content than the
+                        // unauth HTML, the extra content is behind a login wall.
+                        const html = await res.text();
+                        if (/type=["']password["']|<form[^>]*login|forgot.?password/i.test(html)) {
+                            isAuth = true;
+                        } else {
+                            const unauthDoc = new DOMParser().parseFromString(html, 'text/html');
+                            unauthDoc.querySelectorAll('script,style,noscript').forEach(el => el.remove());
+                            // textContent (not innerText) — DOMParser results aren't rendered
+                            const unauthLen = (unauthDoc.body?.textContent || '').trim().length;
+                            if (liveTextLength() > unauthLen * 3 + 800) isAuth = true;
+                        }
+                    }
+                } catch { isAuth = true; }
+            }
 
             if (isAuth) {
-                const clone = document.cloneNode(true);
-                clone.querySelectorAll('script,style,noscript,nav,footer,header,aside,[role=navigation]')
-                    .forEach(el => el.remove());
-                const text = ((clone.body && clone.body.innerText) || clone.documentElement.innerText || '')
+                // Extract text from the LIVE document — innerText requires layout and
+                // returns '' on cloned/detached documents, so we must use the live DOM.
+                const text = (document.body?.innerText || document.documentElement?.innerText || '')
                     .replace(/\n{3,}/g, '\n\n').trim().substring(0, 60000);
                 sendResponse({ mode: 'text', text: `Source: ${pageUrl}\n\n${text}`, title: document.title || pageUrl, url: pageUrl });
             } else {

@@ -98,6 +98,36 @@ btnFetch.addEventListener('click', async () => {
     btnFetch.textContent = '🔄 Refresh';
 });
 
+// ── Auto-update when background refreshes notebooks or changes config ─────────
+// chrome.storage.onChanged fires in every extension page including options.html,
+// so this is the most reliable way to keep the UI in sync without polling.
+
+chrome.storage.onChanged.addListener(async (changes, area) => {
+    if (area === 'local' && changes.notebooks) {
+        // Notebook cache was updated (by scheduleNotebookRefresh or manual Refresh)
+        const currentUrl = nbSelect.value;
+        await loadNotebooks(currentUrl);
+        showStatus('✓ Notebook list updated', '#22c55e');
+    }
+    if (area === 'sync' && (changes.notebookUrl || changes.notebookMode || changes.notebookName)) {
+        // Config changed (e.g. user picked a notebook from the context menu submenu,
+        // or a new notebook was created and set as default)
+        const newUrl = changes.notebookUrl?.newValue ?? nbSelect.value;
+        const newMode = changes.notebookMode?.newValue;
+        const newName = changes.notebookName?.newValue;
+
+        if (newMode) {
+            const radio = document.querySelector(`input[value="${newMode}"]`);
+            if (radio) { radio.checked = true; applyMode(newMode); }
+        }
+        if (newUrl) await loadNotebooks(newUrl);
+        if (newName && newMode !== 'create') { /* name shown via select label */ }
+        if (newName && document.querySelector('input[value="create"]:checked')) {
+            nbNameCreate.value = newName;
+        }
+    }
+});
+
 // ── Save ──────────────────────────────────────────────────────────────────────
 
 btnSave.addEventListener('click', async () => {
